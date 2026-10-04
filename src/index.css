@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --color-night: #0d0c0b;
+  --color-night-soft: #171613;
+  --color-surface: #1e1c18;
+  --color-cream: #f4efe6;
+  --color-muted: #a49b8d;
+  --color-gold: #d8ab5f;
+  --color-gold-deep: #b98a3f;
+  --color-rose: #c97e64;
+  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    background-color: var(--color-night);
+    color: var(--color-cream);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  blockquote {
+    font-family: var(--font-display);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-3 text-sm font-semibold text-night transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-cream/25 px-6 py-3 text-sm font-medium text-cream transition hover:border-gold hover:text-gold disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .card {
+    @apply rounded-2xl border border-cream/10 bg-surface/70 backdrop-blur;
+  }
+  .input {
+    @apply w-full rounded-xl border border-cream/15 bg-night-soft px-4 py-3 text-sm text-cream placeholder:text-muted/70 focus:border-gold focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted;
+  }
+}
+
+/* Thin scrollbar for admin tables */
+::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(216 171 95 / 0.35);
+  border-radius: 8px;
+}
