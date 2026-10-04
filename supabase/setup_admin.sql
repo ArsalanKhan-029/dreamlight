@@ -4,6 +4,9 @@
 -- never stored in the front end. Change the password after launch from the admin dashboard.
 --
 -- If a user with this email already exists, only the password is updated.
+--
+-- IMPORTANT: uses auth.encode() (scrypt) because Supabase Auth only verifies scrypt,
+-- not bcrypt. Running this file with 'bf'/crypt() would LOCK the account out of login.
 
 do $$
 declare
@@ -22,19 +25,21 @@ begin
       created_at, updated_at
     ) values (
       v_uid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', v_email,
-      crypt(v_password, gen_salt('bf')), now(),
+      auth.encode(v_password), now(),
       '{"provider":"email","providers":["email"]}'::jsonb,
       '{"username":"dreamlight"}'::jsonb,
       now(), now()
     );
   else
+    -- update password with scrypt (auth.encode) so Supabase Auth can verify it
     update auth.users
-       set encrypted_password = crypt(v_password, gen_salt('bf')),
+       set encrypted_password = auth.encode(v_password),
            email_confirmed_at = coalesce(email_confirmed_at, now()),
            updated_at = now()
      where id = v_uid;
   end if;
 
+  -- ensure an identity record ties the email to the user
   insert into auth.identities (id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at)
   select gen_random_uuid(), v_uid,
          jsonb_build_object('sub', v_uid::text, 'email', v_email, 'email_verified', true),

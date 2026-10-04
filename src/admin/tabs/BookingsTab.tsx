@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Loader2, MessageCircle, Search } from "lucide-react";
 import { api } from "../../lib/data";
 import type { Booking, BookingStatus } from "../../lib/types";
-import { fmtDate, fmtTime, inr, waLink } from "../../lib/format";
+import { fmtDate, fmtTime, inr, waLink, bookingDraft } from "../../lib/format";
 import { useToast } from "../../context/ToastContext";
 
 const STATUS_STYLES: Record<BookingStatus, string> = {
@@ -13,7 +13,7 @@ const STATUS_STYLES: Record<BookingStatus, string> = {
 
 function csvEscape(v: unknown): string {
   const s = String(v ?? "");
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[\",\n]/.test(s) ? `"${s.replace(/\"/g, '""')}"` : s;
 }
 
 export default function BookingsTab() {
@@ -239,26 +239,53 @@ export default function BookingsTab() {
                     })}
                   </td>
                   <td className="py-3 pr-3">
-                    <span className="flex gap-1">
-                      {b.status !== "confirmed" && (
-                        <button
-                          onClick={() => void setStatus_(b.id, "confirmed")}
-                          disabled={busyId === b.id}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          Confirm
-                        </button>
-                      )}
+                    <span className="flex flex-wrap items-center gap-1.5">
                       {b.status !== "cancelled" && (
                         <button
                           onClick={() => {
-                            if (confirm("Cancel this booking? The slot becomes available again."))
-                              void setStatus_(b.id, "cancelled");
+                            void setStatus_(b.id, "confirmed");
+                            const url = waLink(
+                              b.phone,
+                              bookingDraft({
+                                name: b.name,
+                                phone: b.phone,
+                                date: b.slot?.date ?? "",
+                                start: b.slot?.start_time ?? "",
+                                end: b.slot?.end_time ?? "",
+                                total: b.total_amount,
+                                status: "confirmed",
+                              })
+                            );
+                            window.open(url, "_blank", "noopener,noreferrer");
                           }}
                           disabled={busyId === b.id}
-                          className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-[11px] text-stone-500 hover:bg-stone-100 disabled:opacity-50"
+                          className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40"
                         >
-                          Cancel
+                          Confirm &amp; draft
+                        </button>
+                      )}
+                      {b.status !== "confirmed" && (
+                        <button
+                          onClick={() => {
+                            void setStatus_(b.id, "cancelled");
+                            const url = waLink(
+                              b.phone,
+                              bookingDraft({
+                                name: b.name,
+                                phone: b.phone,
+                                date: b.slot?.date ?? "",
+                                start: b.slot?.start_time ?? "",
+                                end: b.slot?.end_time ?? "",
+                                total: b.total_amount,
+                                status: "cancelled",
+                              })
+                            );
+                            window.open(url, "_blank", "noopener,noreferrer");
+                          }}
+                          disabled={busyId === b.id}
+                          className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-[11px] text-stone-500 hover:bg-stone-100 disabled:opacity-40"
+                        >
+                          Cancel &amp; draft
                         </button>
                       )}
                     </span>

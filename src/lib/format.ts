@@ -1,10 +1,12 @@
 /** Formatting helpers: INR currency, phone/WhatsApp normalization, times, dates. */
 
+import type { BookingStatus } from "./types";
+
 export function inr(n: number): string {
   return "₹" + Number(n || 0).toLocaleString("en-IN");
 }
 
-/** Accepts +91 93814 51194, 09381451194, 919381451194 → 9381451194 (10 digits) or null. */
+/** Accepts +91 93814 51194, 093814 51194, 91 93814 51194 → 9381451194 (10 digits) or null. */
 export function normalizePhone(raw: string): string | null {
   let d = (raw || "").replace(/\D/g, "");
   if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
@@ -63,4 +65,45 @@ export function waLink(number: string, message?: string): string {
 
 export function telLink(number: string): string {
   return `tel:${number.replace(/\s+/g, "")}`;
+}
+
+/** Human-readable status text used when pre-filling the customer WhatsApp draft. */
+export function statusIntoText(status: BookingStatus): string {
+  return status === "confirmed" ? "Booked" : status === "cancelled" ? "Cancelled" : "Pending";
+}
+
+export function bookingDraft({
+  name,
+  phone,
+  date,
+  start,
+  end,
+  total,
+  status,
+}: {
+  name: string;
+  phone: string;
+  date: string;
+  start: string;
+  end: string;
+  total: number;
+  status: BookingStatus;
+}): string {
+  const statusWord = statusIntoText(status);
+  const dateStr = date && date !== "—" ? new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }) : "your date";
+  const timeStr = start && end ? `${fmtTime(start)} – ${fmtTime(end)}` : "your slot";
+  const amount = inr(total);
+  return [
+    `Dreamlight booking: ${statusWord}`,
+    `Name: ${name}`,
+    `Phone: ${phone}`,
+    `Date: ${dateStr}`,
+    `Time: ${timeStr}`,
+    `Amount: ${amount}`,
+  ].join("\n");
 }
