@@ -11,9 +11,16 @@ import type {
   SlotTemplate,
 } from "../types";
 import type { DataApi } from "./api";
-import { supabase } from "../supabaseClient";
+import { supabase, supabaseUrl, supabaseAnonKey } from "../supabaseClient";
 import { compressImage } from "../image";
-import { today } from "../format";
+import { addDays, slotsOverlap, today, validateTemplateOverlaps } from "../format";
+
+const DEFAULT_DAILY_TEMPLATES: SlotTemplate[] = [
+  { start_time: "10:00:00", end_time: "13:00:00", label: "Morning matinee", base_price: 1499 },
+  { start_time: "14:00:00", end_time: "17:00:00", label: "Afternoon", base_price: 1499 },
+  { start_time: "18:00:00", end_time: "21:00:00", label: "Evening (peak)", base_price: 1999 },
+  { start_time: "22:00:00", end_time: "01:00:00", label: "Late night", base_price: 1299 },
+];
 
 /** Maps RPC/DB error codes to friendly, user-facing copy. */
 function friendlyError(code: string | undefined, fallback: string): { code: BookingResultCode; message: string } {
@@ -49,12 +56,12 @@ async function fetchAddons(): Promise<Addon[]> {
   return (data ?? []) as Addon[];
 }
 
-const ADMIN_EMAIL = "dreamlight@dreamlight.admin";
+const ADMIN_EMAIL = "dreamlight.theatre@gmail.com";
 
 function loginEmail(username: string): string {
   const u = username.trim();
   if (u.includes("@")) return u.toLowerCase();
-  return u.toLowerCase() === "dreamlight" ? ADMIN_EMAIL : `${u}@dreamlight.admin`;
+  return u.toLowerCase() === "dreamlight" ? ADMIN_EMAIL : `${u}@dreamlight.theatre`;
 }
 
 export const supabaseApi: DataApi = {
@@ -79,6 +86,41 @@ export const supabaseApi: DataApi = {
       .eq("date", date)
       .order("start_time");
     if (error) throw new Error(error.message);
+    if (data && data.length > 0) return data as Slot[];
+
+    // If no slots exist for this date and it is in the present/future (date >= today()):
+    if (date >= today()) {
+      // Check if date is blocked
+      const { data: blocked } = await supabase()
+        .from("blocked_dates")
+        .select("date")
+        .eq("date", date)
+        .maybeSingle();
+      if (blocked) return [];
+
+      // Auto-populate from active daily templates
+      const templates = await this.getDailyTemplates();
+      if (templates && templates.length > 0) {
+        const rows = templates.map((t) => ({
+          date,
+          start_time: t.start_time,
+          end_time: t.end_time,
+          label: t.label || null,
+          base_price: Number(t.base_price),
+          is_active: true,
+          is_booked: false,
+        }));
+        const { data: inserted, error: insertError } = await supabase()
+          .from("slots")
+          .insert(rows)
+          .select("*")
+          .order("start_time");
+        if (!insertError && inserted && inserted.length > 0) {
+          return inserted as Slot[];
+        }
+      }
+    }
+
     return (data ?? []) as Slot[];
   },
 
@@ -228,6 +270,126 @@ export const supabaseApi: DataApi = {
     if (error) throw new Error(error.message);
     return (data ?? []) as Slot[];
   },
+
+  async getDailyTemplates() {
+    const { data } = await supabase()
+      .from("site_settings")
+      .select("value")
+      .eq("key", "daily_slot_templates")
+      .maybeSingle();
+    if (!data?.value) return DEFAULT_DAILY_TEMPLATES;
+    try {
+      const parsed = JSON.parse(data.value);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as SlotTemplate[];
+      }
+    } catch {
+      /* fallback */
+    }
+    return DEFAULT_DAILY_TEMPLATES;
+  },
+
+  async saveDailyScheduleAndPropagate(templates: SlotTemplate[], daysCount = 60) {
+    const validation = validateTemplateOverlaps(templates);
+    if (validation.hasOverlap) {
+      return { count: 0, error: validation.message || "Overlapping slot timings detected." };
+    }
+
+    // 1. Save templates to site_settings
+    const { error: settingError } = await supabase()
+      .from("site_settings")
+      .upsert(
+        { key: "daily_slot_templates", value: JSON.stringify(templates) },
+        { onConflict: "key" }
+      );
+    if (settingError) return { count: 0, error: settingError.message };
+
+    const startDate = today();
+    const endDate = addDays(startDate, daysCount);
+
+    // 2. Query booked slots in range to preserve them
+    const { data: bookedSlots, error: bookedError } = await supabase()
+      .from("slots")
+      .select("*")
+      .gte("date", startDate)
+      .lte("date", endDate)
+      .eq("is_booked", true);
+    if (bookedError) return { count: 0, error: bookedError.message };
+
+    // 3. Delete unbooked slots in range
+    const { error: deleteError } = await supabase()
+      .from("slots")
+      .delete()
+      .gte("date", startDate)
+      .lte("date", endDate)
+      .eq("is_booked", false);
+    if (deleteError) return { count: 0, error: deleteError.message };
+
+    // 4. Query blocked dates in range to avoid creating slots on blocked days
+    const { data: blockedDays } = await supabase()
+      .from("blocked_dates")
+      .select("date")
+      .gte("date", startDate)
+      .lte("date", endDate);
+    const blockedSet = new Set((blockedDays ?? []).map((b) => b.date));
+
+    // Group booked slots by date
+    const bookedByDate = new Map<string, Slot[]>();
+    for (const bs of bookedSlots ?? []) {
+      const list = bookedByDate.get(bs.date) ?? [];
+      list.push(bs as Slot);
+      bookedByDate.set(bs.date, list);
+    }
+
+    // 5. Generate new slots for all dates, skipping booked conflicts and blocked dates
+    const insertRows: Array<{
+      date: string;
+      start_time: string;
+      end_time: string;
+      label: string | null;
+      base_price: number;
+      is_active: boolean;
+      is_booked: boolean;
+    }> = [];
+
+    for (let d = startDate; d <= endDate; d = addDays(d, 1)) {
+      if (blockedSet.has(d)) continue;
+      const dayBooked = bookedByDate.get(d) ?? [];
+
+      for (const t of templates) {
+        // Check if this template overlaps with any existing booked slot on this date
+        const conflictsWithBooked = dayBooked.some((b) =>
+          slotsOverlap(t.start_time, t.end_time, b.start_time, b.end_time)
+        );
+        if (!conflictsWithBooked) {
+          insertRows.push({
+            date: d,
+            start_time: t.start_time,
+            end_time: t.end_time,
+            label: t.label || null,
+            base_price: Number(t.base_price),
+            is_active: true,
+            is_booked: false,
+          });
+        }
+      }
+    }
+
+    // Insert in chunks of 200 to avoid payload limits
+    let totalInserted = 0;
+    const chunkSize = 200;
+    for (let i = 0; i < insertRows.length; i += chunkSize) {
+      const chunk = insertRows.slice(i, i + chunkSize);
+      const { data, error } = await supabase().from("slots").insert(chunk).select("id");
+      if (error) {
+        return { count: totalInserted, error: error.message };
+      }
+      totalInserted += data?.length ?? 0;
+    }
+
+    return { count: totalInserted };
+  },
+
   async saveSlot(slot) {
     const payload = { ...slot, base_price: Number(slot.base_price ?? 0) };
     const { error } = await supabase().from("slots").upsert(payload, {
@@ -248,6 +410,10 @@ export const supabaseApi: DataApi = {
     return {};
   },
   async generateSlots(dates, templates: SlotTemplate[]) {
+    const validation = validateTemplateOverlaps(templates);
+    if (validation.hasOverlap) {
+      return { count: 0, error: validation.message || "Overlapping slot timings detected." };
+    }
     const rows = dates.flatMap((date) =>
       templates.map((t) => ({
         date,
@@ -399,5 +565,96 @@ export const supabaseApi: DataApi = {
       .from("site_settings")
       .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
     return error ? { error: error.message } : {};
+  },
+
+  // ── video storage ──
+  async uploadVideo(file, onProgress) {
+    if (!file.name.toLowerCase().endsWith(".mp4") && file.type !== "video/mp4") {
+      return { error: "Only .mp4 video files are supported." };
+    }
+    const MAX_SIZE = 50 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      return { error: `File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 50 MB limit.` };
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+    const path = `${uniqueId}-${safeName}`;
+
+    try {
+      const session = (await supabase().auth.getSession()).data.session;
+      const token = session?.access_token || supabaseAnonKey;
+
+      if (typeof XMLHttpRequest !== "undefined" && supabaseUrl && token) {
+        const uploadUrl = `${supabaseUrl}/storage/v1/object/videos/${path}`;
+
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", uploadUrl);
+          xhr.setRequestHeader("apikey", supabaseAnonKey || "");
+          xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+          xhr.setRequestHeader("Content-Type", "video/mp4");
+          xhr.setRequestHeader("x-upsert", "false");
+
+          if (xhr.upload && onProgress) {
+            xhr.upload.onprogress = (event) => {
+              if (event.lengthComputable) {
+                const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+                onProgress(percent);
+              }
+            };
+          }
+
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              if (onProgress) onProgress(100);
+              resolve();
+            } else {
+              try {
+                const parsed = JSON.parse(xhr.responseText);
+                reject(new Error(parsed.message || parsed.error || `Upload failed with status ${xhr.status}`));
+              } catch {
+                reject(new Error(`Upload failed with status ${xhr.status}: ${xhr.statusText}`));
+              }
+            }
+          };
+
+          xhr.onerror = () => reject(new Error("Network error during video upload."));
+          xhr.onabort = () => reject(new Error("Upload aborted."));
+          xhr.send(file);
+        });
+
+        const pub = supabase().storage.from("videos").getPublicUrl(path).data.publicUrl;
+        return { url: pub, path };
+      }
+    } catch (xhrErr) {
+      console.warn("XHR upload fallback to standard client:", xhrErr);
+    }
+
+    const { error: upErr } = await supabase()
+      .storage.from("videos")
+      .upload(path, file, { contentType: "video/mp4", upsert: false });
+
+    if (upErr) return { error: upErr.message };
+    if (onProgress) onProgress(100);
+    const pub = supabase().storage.from("videos").getPublicUrl(path).data.publicUrl;
+    return { url: pub, path };
+  },
+
+  async deleteStoredVideo(path) {
+    if (!path) return {};
+    try {
+      const cleanPath = path.replace(/^videos\//, "").trim();
+      if (!cleanPath) return {};
+      const { error } = await supabase().storage.from("videos").remove([cleanPath]);
+      if (error) {
+        console.error("Failed to delete video from Supabase Storage:", cleanPath, error);
+        return { error: error.message };
+      }
+      return {};
+    } catch (err) {
+      console.error("Exception deleting video from storage:", path, err);
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
   },
 };

@@ -58,15 +58,16 @@ export default function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
 
     const attempts = readAttempts();
     const count = attempts.count + 1;
+    const msg = typeof res.error === "string" && res.error ? res.error : "Invalid username or password.";
     if (count >= MAX_ATTEMPTS) {
       const lockedUntil = Date.now() + LOCK_MINUTES * 60_000;
       localStorage.setItem(ATTEMPTS_KEY, JSON.stringify({ count: 0, lockedUntil }));
       setError(`Too many failed attempts — locked for ${LOCK_MINUTES} minutes.`);
     } else {
       localStorage.setItem(ATTEMPTS_KEY, JSON.stringify({ count }));
-      setError(`${res.error} (${MAX_ATTEMPTS - count} attempts left before lockout.)`);
+      setError(`${msg} (${MAX_ATTEMPTS - count} attempts left before lockout.)`);
     }
-    push("Login failed.", "error");
+    push(msg, "error");
   }
 
   const locked = lockLeft > 0;

@@ -5,3 +5,6 @@ dist
 *.log
 .DS_Store
 .freebuff/
+
+.vercel
+_*.py

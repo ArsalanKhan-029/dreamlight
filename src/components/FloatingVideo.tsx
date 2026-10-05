@@ -161,6 +161,7 @@ export default function FloatingVideo() {
         <div className="relative aspect-video w-full bg-black">
           {isYouTube ? (
             <iframe
+              key={embedUrl}
               ref={iframeRef}
               src={embedUrl}
               title="Dreamlight preview video"
@@ -170,6 +171,7 @@ export default function FloatingVideo() {
             />
           ) : (
             <video
+              key={embedUrl}
               ref={videoRef}
               src={embedUrl}
               autoPlay

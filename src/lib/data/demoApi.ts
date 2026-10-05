@@ -11,7 +11,7 @@ import type {
   SlotTemplate,
 } from "../types";
 import type { DataApi } from "./api";
-import { addDays, isValidEmail, today } from "../format";
+import { addDays, isValidEmail, slotsOverlap, today, validateTemplateOverlaps } from "../format";
 import { compressImage } from "../image";
 
 /**
@@ -296,6 +296,66 @@ export const demoApi: DataApi = {
       .slots.filter((s) => s.date >= t0)
       .sort((a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time));
   },
+  async getDailyTemplates() {
+    const raw = load().settings.daily_slot_templates;
+    if (!raw) return SEED_TEMPLATES;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed as SlotTemplate[];
+    } catch {}
+    return SEED_TEMPLATES;
+  },
+  async saveDailyScheduleAndPropagate(templates: SlotTemplate[], daysCount = 60) {
+    const validation = validateTemplateOverlaps(templates);
+    if (validation.hasOverlap) {
+      return { count: 0, error: validation.message || "Overlapping slot timings detected." };
+    }
+    const store = load();
+    store.settings.daily_slot_templates = JSON.stringify(templates);
+
+    const startDate = today();
+    const endDate = addDays(startDate, daysCount);
+
+    const booked = store.slots.filter(
+      (s) => s.date >= startDate && s.date <= endDate && s.is_booked
+    );
+    store.slots = store.slots.filter(
+      (s) => s.date < startDate || s.date > endDate || s.is_booked
+    );
+
+    const blockedSet = new Set(store.blocked.map((b) => b.date));
+    let count = 0;
+
+    for (let d = startDate; d <= endDate; d = addDays(d, 1)) {
+      if (blockedSet.has(d)) continue;
+      const dayBooked = booked.filter((b) => b.date === d);
+
+      for (const t of templates) {
+        const conflicts = dayBooked.some((b) =>
+          slotsOverlap(t.start_time, t.end_time, b.start_time, b.end_time)
+        );
+        if (!conflicts) {
+          store.slots.push({
+            id: crypto.randomUUID(),
+            date: d,
+            start_time: t.start_time,
+            end_time: t.end_time,
+            label: t.label || null,
+            base_price: Number(t.base_price),
+            is_active: true,
+            is_booked: false,
+          });
+          count++;
+        }
+      }
+    }
+
+    persist(store);
+    for (let d = startDate; d <= endDate; d = addDays(d, 1)) {
+      emit(d);
+    }
+    return { count };
+  },
   async saveSlot(slot) {
     const store = load();
     if (slot.id) {
@@ -335,6 +395,10 @@ export const demoApi: DataApi = {
     return {};
   },
   async generateSlots(dates, templates) {
+    const validation = validateTemplateOverlaps(templates);
+    if (validation.hasOverlap) {
+      return { count: 0, error: validation.message || "Overlapping slot timings detected." };
+    }
     const store = load();
     let count = 0;
     for (const date of dates) {
@@ -484,6 +548,35 @@ export const demoApi: DataApi = {
     const store = load();
     store.settings[key] = value;
     persist(store);
+    return {};
+  },
+
+  // ── video storage ──
+  async uploadVideo(file, onProgress) {
+    if (!file.name.toLowerCase().endsWith(".mp4") && file.type !== "video/mp4") {
+      return { error: "Only .mp4 video files are supported." };
+    }
+    const MAX_SIZE = 50 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      return { error: `File size (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 50 MB limit.` };
+    }
+
+    if (onProgress) {
+      onProgress(25);
+      await new Promise((r) => setTimeout(r, 100));
+      onProgress(60);
+      await new Promise((r) => setTimeout(r, 100));
+      onProgress(100);
+    }
+
+    const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const uniqueId = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+    const path = `${uniqueId}-${safeName}`;
+    const url = URL.createObjectURL(file);
+    return { url, path };
+  },
+
+  async deleteStoredVideo() {
     return {};
   },
 };

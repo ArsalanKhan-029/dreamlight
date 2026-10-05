@@ -174,6 +174,28 @@ export default function BookingModal() {
     if (res.ok) {
       setReceipt(res.receipt);
       setStep("done");
+
+      // Directly redirect to WhatsApp with pre-filled booking draft
+      if (res.receipt) {
+        const msg = [
+          "Hi Dreamlight! I'd like to confirm my booking 🎬",
+          `Booking ID: ${res.receipt.id.slice(0, 8).toUpperCase()}`,
+          `Date: ${fmtDate(res.receipt.slot.date)}`,
+          `Time: ${fmtTime(res.receipt.slot.start)} – ${fmtTime(res.receipt.slot.end)}`,
+          res.receipt.slot.label ? `Slot: ${res.receipt.slot.label}` : null,
+          `Name: ${res.receipt.name}`,
+          `Phone: +91 ${res.receipt.phone}`,
+          res.receipt.addons.length
+            ? `Add-ons: ${res.receipt.addons.map((a) => a.name).join(", ")}`
+            : "Add-ons: none",
+          `Total: ${inr(res.receipt.total)}`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const url = waLink(whatsapp, msg);
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
       return;
     }
     if (res.code === "SLOT_TAKEN") {
@@ -569,10 +591,12 @@ export default function BookingModal() {
                 <Sparkles size={26} />
               </span>
               <div>
-                <h3 className="font-display text-3xl text-cream">See you soon!</h3>
+                <h3 className="font-display text-3xl text-cream">Booking Initiated!</h3>
                 <p className="mt-1 text-sm text-muted">
-                  Booking <span className="text-gold">{receipt.id.slice(0, 8).toUpperCase()}</span>{" "}
-                  is pending confirmation.
+                  Booking ID: <span className="text-gold font-mono">{receipt.id.slice(0, 8).toUpperCase()}</span>
+                </p>
+                <p className="mt-2 text-xs text-emerald-400 font-medium">
+                  ✓ We&apos;ve redirected you to WhatsApp with your booking details.
                 </p>
               </div>
 
@@ -593,17 +617,19 @@ export default function BookingModal() {
                 </div>
               </div>
 
-              <a
-                href={waLink(whatsapp, waMessage)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-gold mx-auto w-full max-w-md"
-              >
-                Confirm on WhatsApp
-              </a>
-              <button onClick={closeBooking} className="btn-outline mx-auto w-full max-w-md">
-                Browse the site
-              </button>
+              <div className="flex flex-col gap-2.5 mx-auto max-w-md">
+                <a
+                  href={waLink(whatsapp, waMessage)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-gold w-full"
+                >
+                  Open WhatsApp Again
+                </a>
+                <button onClick={closeBooking} className="btn-outline w-full">
+                  Close &amp; Browse Site
+                </button>
+              </div>
             </div>
           )}
         </div>

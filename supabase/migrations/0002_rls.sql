@@ -106,16 +106,16 @@ create policy "settings_admin_all" on public.site_settings
 -- ─────────────────────────────────────────────
 drop policy if exists "storage_public_read" on storage.objects;
 create policy "storage_public_read" on storage.objects
-  for select using (bucket_id in ('gallery', 'site-images'));
+  for select using (bucket_id in ('gallery', 'site-images', 'videos'));
 
 drop policy if exists "storage_admin_write" on storage.objects;
 create policy "storage_admin_write" on storage.objects
-  for insert with check (bucket_id in ('gallery', 'site-images') and public.is_admin());
+  for insert with check (bucket_id in ('gallery', 'site-images', 'videos') and public.is_admin());
 
 drop policy if exists "storage_admin_update" on storage.objects;
 create policy "storage_admin_update" on storage.objects
-  for update using (bucket_id in ('gallery', 'site-images') and public.is_admin());
+  for update using (bucket_id in ('gallery', 'site-images', 'videos') and public.is_admin());
 
 drop policy if exists "storage_admin_delete" on storage.objects;
 create policy "storage_admin_delete" on storage.objects
-  for delete using (bucket_id in ('gallery', 'site-images') and public.is_admin());
+  for delete using (bucket_id in ('gallery', 'site-images', 'videos') and public.is_admin());

@@ -11,7 +11,7 @@
 do $$
 declare
   v_uid uuid;
-  v_email text := 'dreamlight@dreamlight.admin';
+  v_email text := 'dreamlight.theatre@gmail.com';
   v_password text := 'dream@light';
 begin
   select id into v_uid from auth.users where email = v_email limit 1;

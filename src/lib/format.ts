@@ -90,12 +90,15 @@ export function bookingDraft({
   status: BookingStatus;
 }): string {
   const statusWord = statusIntoText(status);
-  const dateStr = date && date !== "—" ? new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }) : "your date";
+  const dateStr =
+    date && date !== "—"
+      ? new Date(date + "T00:00:00").toLocaleDateString("en-IN", {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+      : "your date";
   const timeStr = start && end ? `${fmtTime(start)} – ${fmtTime(end)}` : "your slot";
   const amount = inr(total);
   return [
@@ -106,4 +109,85 @@ export function bookingDraft({
     `Time: ${timeStr}`,
     `Amount: ${amount}`,
   ].join("\n");
+}
+
+export function toMinutes(t: string): number {
+  if (!t) return 0;
+  const parts = t.split(":");
+  const h = parseInt(parts[0], 10) || 0;
+  const m = parseInt(parts[1], 10) || 0;
+  return h * 60 + m;
+}
+
+export function formatDuration(start: string, end: string): string {
+  if (!start || !end) return "";
+  const s = toMinutes(start);
+  const e = toMinutes(end);
+  let diffMin = e - s;
+  if (diffMin <= 0) diffMin += 24 * 60; // handles overnight slots (e.g. 22:00 to 01:00)
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs} hr${hrs > 1 ? "s" : ""}`;
+  return `${mins} mins`;
+}
+
+export function slotsOverlap(
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string
+): boolean {
+  const sA = toMinutes(startA);
+  let eA = toMinutes(endA);
+  const sB = toMinutes(startB);
+  let eB = toMinutes(endB);
+
+  if (eA <= sA) eA += 1440;
+  if (eB <= sB) eB += 1440;
+
+  const direct = sA < eB && sB < eA;
+  const wrap1 = sA + 1440 < eB && sB < eA + 1440;
+  const wrap2 = sA < eB + 1440 && sB + 1440 < eA;
+
+  return direct || wrap1 || wrap2;
+}
+
+export interface OverlapValidation {
+  hasOverlap: boolean;
+  message?: string;
+  conflictingIndices?: [number, number];
+}
+
+export function validateTemplateOverlaps(
+  templates: { start_time: string; end_time: string; label?: string }[]
+): OverlapValidation {
+  for (let i = 0; i < templates.length; i++) {
+    const t1 = templates[i];
+    const s1 = t1.start_time.slice(0, 5);
+    const e1 = t1.end_time.slice(0, 5);
+
+    if (s1 === e1) {
+      return {
+        hasOverlap: true,
+        conflictingIndices: [i, i],
+        message: `Slot #${i + 1} (${t1.label || "Slot"}) has the same start and end time (${fmtTime(s1)}). Duration must be greater than 0.`,
+      };
+    }
+
+    for (let j = i + 1; j < templates.length; j++) {
+      const t2 = templates[j];
+      const s2 = t2.start_time.slice(0, 5);
+      const e2 = t2.end_time.slice(0, 5);
+
+      if (slotsOverlap(s1, e1, s2, e2)) {
+        return {
+          hasOverlap: true,
+          conflictingIndices: [i, j],
+          message: `Timing overlap detected: "${t1.label || `Slot #${i + 1}`}" (${fmtTime(s1)} – ${fmtTime(e1)}) overlaps with "${t2.label || `Slot #${j + 1}`}" (${fmtTime(s2)} – ${fmtTime(e2)}). Please adjust the times so they do not overlap.`,
+        };
+      }
+    }
+  }
+  return { hasOverlap: false };
 }

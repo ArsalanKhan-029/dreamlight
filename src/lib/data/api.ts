@@ -41,6 +41,8 @@ export interface DataApi {
 
   // ── admin: slots ──
   adminGetSlots(): Promise<Slot[]>;
+  getDailyTemplates(): Promise<SlotTemplate[]>;
+  saveDailyScheduleAndPropagate(templates: SlotTemplate[], daysCount?: number): Promise<{ count: number; error?: string }>;
   saveSlot(slot: Partial<Slot> & { id?: string }): Promise<{ error?: string }>;
   deleteSlot(id: string): Promise<{ error?: string }>;
   generateSlots(dates: string[], templates: SlotTemplate[]): Promise<{ count: number; error?: string }>;
@@ -68,6 +70,11 @@ export interface DataApi {
   uploadSiteImage(key: string, file: File): Promise<{ error?: string }>;
   deleteSiteImage(key: string): Promise<{ error?: string }>;
 
-  // ── admin: settings ──
+  // ── admin: settings & video ──
   setSetting(key: string, value: string): Promise<{ error?: string }>;
+  uploadVideo(
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<{ url?: string; path?: string; error?: string }>;
+  deleteStoredVideo(path: string): Promise<{ error?: string }>;
 }

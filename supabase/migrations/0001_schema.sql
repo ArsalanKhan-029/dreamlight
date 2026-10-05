@@ -17,7 +17,8 @@ create table if not exists public.slots (
   is_active   boolean not null default true,
   is_booked   boolean not null default false,
   created_at  timestamptz not null default now(),
-  check (end_time > start_time),
+  -- overnight slots (e.g. 22:00 → 01:00) are valid, so only reject zero-length
+  check (end_time <> start_time),
   unique (date, start_time)
 );
 
