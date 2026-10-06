@@ -6,6 +6,9 @@ interface SettingsState {
   settings: Record<string, string>;
   addons: Addon[];
   loading: boolean;
+  showSlotPrices: boolean;
+  showAddonPrices: boolean;
+  showPrices: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -13,6 +16,9 @@ const SettingsContext = createContext<SettingsState>({
   settings: {},
   addons: [],
   loading: true,
+  showSlotPrices: true,
+  showAddonPrices: true,
+  showPrices: true,
   refresh: async () => {},
 });
 
@@ -37,8 +43,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  const showSlotPrices = settings.show_slot_prices !== "false" && settings.show_prices !== "false";
+  const showAddonPrices = settings.show_addon_prices !== "false" && settings.show_prices !== "false";
+  const showPrices = settings.show_prices !== "false";
+
   return (
-    <SettingsContext.Provider value={{ settings, addons, loading, refresh }}>
+    <SettingsContext.Provider
+      value={{
+        settings,
+        addons,
+        loading,
+        showSlotPrices,
+        showAddonPrices,
+        showPrices,
+        refresh,
+      }}
+    >
       {children}
     </SettingsContext.Provider>
   );

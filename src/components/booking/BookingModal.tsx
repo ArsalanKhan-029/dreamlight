@@ -5,6 +5,8 @@ import {
   CalendarDays,
   Check,
   Loader2,
+  MessageCircle,
+  Phone,
   ShieldCheck,
   Sparkles,
   X,
@@ -21,6 +23,7 @@ import {
   inr,
   isValidEmail,
   normalizePhone,
+  telLink,
   today,
   waLink,
 } from "../../lib/format";
@@ -38,8 +41,8 @@ const RAZORPAY_ENABLED = import.meta.env.VITE_RAZORPAY_ENABLED === "true";
 
 export default function BookingModal() {
   const { isOpen, closeBooking } = useBooking();
-  const { addons } = useSettings();
-  const { whatsapp } = useContact();
+  const { addons, showSlotPrices, showAddonPrices } = useSettings();
+  const { call, whatsapp } = useContact();
   const { push } = useToast();
 
   const [step, setStep] = useState<Step>("slot");
@@ -177,8 +180,14 @@ export default function BookingModal() {
 
       // Directly redirect to WhatsApp with pre-filled booking draft
       if (res.receipt) {
+        const priceLine = showSlotPrices
+          ? `Total: ${inr(res.receipt.total)}`
+          : "Pricing: Special price request on Call / WhatsApp";
+
         const msg = [
-          "Hi Dreamlight! I'd like to confirm my booking 🎬",
+          showSlotPrices
+            ? "Hi Dreamlight! I'd like to confirm my booking 🎬"
+            : "Hi Dreamlight! I'd like to confirm my booking and know the special price for my slot 🎬",
           `Booking ID: ${res.receipt.id.slice(0, 8).toUpperCase()}`,
           `Date: ${fmtDate(res.receipt.slot.date)}`,
           `Time: ${fmtTime(res.receipt.slot.start)} – ${fmtTime(res.receipt.slot.end)}`,
@@ -188,7 +197,7 @@ export default function BookingModal() {
           res.receipt.addons.length
             ? `Add-ons: ${res.receipt.addons.map((a) => a.name).join(", ")}`
             : "Add-ons: none",
-          `Total: ${inr(res.receipt.total)}`,
+          priceLine,
         ]
           .filter(Boolean)
           .join("\n");
@@ -215,7 +224,9 @@ export default function BookingModal() {
 
   const waMessage = receipt
     ? [
-        "Hi Dreamlight! I'd like to confirm my booking 🎬",
+        showSlotPrices
+          ? "Hi Dreamlight! I'd like to confirm my booking 🎬"
+          : "Hi Dreamlight! I'd like to confirm my booking and know the special price for my slot 🎬",
         `Booking ID: ${receipt.id.slice(0, 8).toUpperCase()}`,
         `Date: ${fmtDate(receipt.slot.date)}`,
         `Time: ${fmtTime(receipt.slot.start)} – ${fmtTime(receipt.slot.end)}`,
@@ -225,7 +236,9 @@ export default function BookingModal() {
         receipt.addons.length
           ? `Add-ons: ${receipt.addons.map((a) => a.name).join(", ")}`
           : "Add-ons: none",
-        `Total: ${inr(receipt.total)}`,
+        showSlotPrices
+          ? `Total: ${inr(receipt.total)}`
+          : "Pricing: Special price request on Call / WhatsApp",
       ]
         .filter(Boolean)
         .join("\n")
@@ -388,7 +401,11 @@ export default function BookingModal() {
                             till {fmtTime(s.end_time)}
                           </span>
                           <span className="mt-2 flex items-center justify-between">
-                            <span className="text-xs text-gold">{inr(s.base_price)}</span>
+                            {showSlotPrices ? (
+                              <span className="text-xs text-gold">{inr(s.base_price)}</span>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-gold">Special Offer</span>
+                            )}
                             <span
                               className={`text-[10px] uppercase tracking-wider ${
                                 unavailable ? "text-rose" : "text-emerald-400"
@@ -512,7 +529,11 @@ export default function BookingModal() {
                     <span className="flex-1">
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-medium text-cream">{a.name}</span>
-                        <span className="text-sm text-gold">{inr(a.price)}</span>
+                        {showAddonPrices ? (
+                          <span className="text-sm text-gold">{inr(a.price)}</span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-gold/80">Available</span>
+                        )}
                       </span>
                       {a.description && (
                         <span className="mt-0.5 block text-xs leading-relaxed text-muted">
@@ -543,28 +564,72 @@ export default function BookingModal() {
                 </dl>
               </div>
 
-              <div className="card p-4 text-sm">
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
-                  Add-ons
-                </h3>
-                {chosenAddons.length === 0 ? (
-                  <p className="text-muted">No add-ons selected.</p>
-                ) : (
-                  <dl className="space-y-2">
-                    {chosenAddons.map((a) => (
-                      <Row key={a.id} label={a.name} value={inr(a.price)} />
-                    ))}
-                  </dl>
-                )}
-                <div className="mt-3 flex items-center justify-between border-t border-cream/10 pt-3">
-                  <span className="text-cream/80">Slot</span>
-                  <span className="text-cream">{inr(Number(slot.base_price))}</span>
+              {showSlotPrices ? (
+                <div className="card p-4 text-sm">
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+                    Summary &amp; Pricing
+                  </h3>
+                  {chosenAddons.length === 0 ? (
+                    <p className="text-xs text-muted">No add-ons selected.</p>
+                  ) : (
+                    <dl className="space-y-2">
+                      {chosenAddons.map((a) => (
+                        <Row
+                          key={a.id}
+                          label={a.name}
+                          value={showAddonPrices ? inr(a.price) : "Included"}
+                        />
+                      ))}
+                    </dl>
+                  )}
+                  <div className="mt-3 flex items-center justify-between border-t border-cream/10 pt-3">
+                    <span className="text-cream/80">Slot</span>
+                    <span className="text-cream">{inr(Number(slot.base_price))}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between font-semibold">
+                    <span>Total</span>
+                    <span className="text-gold">{inr(total)}</span>
+                  </div>
                 </div>
-                <div className="mt-1 flex items-center justify-between font-semibold">
-                  <span>Total</span>
-                  <span className="text-gold">{inr(total)}</span>
+              ) : (
+                <div className="rounded-2xl border border-gold/40 bg-gold/10 p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gold text-night">
+                      <Sparkles size={18} />
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="text-sm font-semibold text-cream">Special Price for You</h4>
+                      <p className="mt-1 text-xs leading-relaxed text-cream/90">
+                        Confirm your booking and call us to know the special price for you!
+                      </p>
+                      {chosenAddons.length > 0 && (
+                        <p className="mt-2 text-[11px] text-muted">
+                          Selected add-ons: {chosenAddons.map((a) => a.name).join(", ")}
+                        </p>
+                      )}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <a
+                          href={telLink(call)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-gold/50 bg-night-soft/90 px-3 py-1.5 text-xs font-semibold text-gold transition hover:border-gold hover:bg-gold/20"
+                        >
+                          <Phone size={13} /> Call {call}
+                        </a>
+                        <a
+                          href={waLink(
+                            whatsapp,
+                            `Hi Dreamlight! I am booking the slot for ${fmtDate(slot.date)} (${fmtTime(slot.start_time)} – ${fmtTime(slot.end_time)}). What is the special price for me?`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/50 bg-night-soft/90 px-3 py-1.5 text-xs font-semibold text-emerald-400 transition hover:border-emerald-400 hover:bg-emerald-500/20"
+                        >
+                          <MessageCircle size={13} /> WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <p className="text-xs leading-relaxed text-muted">
                 By confirming you agree to our{" "}
@@ -574,7 +639,7 @@ export default function BookingModal() {
                 and terms. We&apos;ll send your confirmation on WhatsApp.
               </p>
 
-              {RAZORPAY_ENABLED && (
+              {RAZORPAY_ENABLED && showSlotPrices && (
                 <p className="rounded-xl border border-gold/30 bg-gold/10 p-3 text-xs text-gold">
                   Online advance payment (Razorpay) is enabled — add your RAZORPAY_KEY_ID to activate
                   checkout. Until then, pay at the venue or on WhatsApp.
@@ -609,12 +674,23 @@ export default function BookingModal() {
                 <Row label="Name" value={receipt.name} />
                 <Row label="Phone" value={`+91 ${receipt.phone}`} />
                 {receipt.addons.map((a) => (
-                  <Row key={a.name} label={a.name} value={inr(a.price)} />
+                  <Row
+                    key={a.name}
+                    label={a.name}
+                    value={showAddonPrices ? inr(a.price) : "Included"}
+                  />
                 ))}
-                <div className="flex items-center justify-between border-t border-cream/10 pt-2 font-semibold">
-                  <span>Total</span>
-                  <span className="text-gold">{inr(receipt.total)}</span>
-                </div>
+                {showSlotPrices ? (
+                  <div className="flex items-center justify-between border-t border-cream/10 pt-2 font-semibold">
+                    <span>Total</span>
+                    <span className="text-gold">{inr(receipt.total)}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between border-t border-cream/10 pt-2 font-semibold text-xs">
+                    <span className="text-muted">Pricing</span>
+                    <span className="text-gold">Special Price on Call</span>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col gap-2.5 mx-auto max-w-md">
@@ -659,9 +735,13 @@ export default function BookingModal() {
 
               <div className="text-right">
                 <span className="block text-[10px] uppercase tracking-[0.2em] text-muted">
-                  Total amount
+                  {showSlotPrices ? "Total amount" : "Pricing"}
                 </span>
-                <span className="font-display text-2xl leading-none text-gold">{inr(total)}</span>
+                {showSlotPrices ? (
+                  <span className="font-display text-2xl leading-none text-gold">{inr(total)}</span>
+                ) : (
+                  <span className="text-xs font-semibold text-gold sm:text-sm">Special on Call</span>
+                )}
               </div>
 
               {step === "review" ? (
