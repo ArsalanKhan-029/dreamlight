@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://yourdomain.com/sitemap.xml
+Sitemap: https://sridreamlightprivatetheatre.shop/sitemap.xml
