@@ -489,6 +489,20 @@ export const demoApi: DataApi = {
     persist(store);
     return {};
   },
+  subscribeAllBookings(onNewBooking) {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (parsed?.bookings?.length > 0) {
+            onNewBooking(parsed.bookings[parsed.bookings.length - 1]);
+          }
+        } catch {}
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  },
 
   // ── images ──
   async getGallery() {

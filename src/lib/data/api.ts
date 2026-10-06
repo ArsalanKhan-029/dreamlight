@@ -57,6 +57,7 @@ export interface DataApi {
   // ── admin: bookings ──
   listBookings(): Promise<Booking[]>;
   updateBookingStatus(id: string, status: BookingStatus): Promise<{ error?: string }>;
+  subscribeAllBookings(onNewBooking: (booking: Booking) => void): () => void;
 
   // ── admin: images ──
   getGallery(): Promise<GalleryImage[]>;

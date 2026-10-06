@@ -14,7 +14,12 @@ export function supabase(): SupabaseClient {
   if (!client) {
     if (!hasSupabase) throw new Error("Supabase is not configured");
     client = createClient(supabaseUrl as string, supabaseAnonKey as string, {
-      auth: { persistSession: true, autoRefreshToken: true },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        storage: typeof window !== "undefined" ? window.localStorage : undefined,
+      },
     });
   }
   return client;

@@ -492,6 +492,23 @@ export const supabaseApi: DataApi = {
     const { error } = await supabase().from("bookings").update({ status }).eq("id", id);
     return error ? { error: error.message } : {};
   },
+  subscribeAllBookings(onNewBooking) {
+    const channel = supabase()
+      .channel("admin-realtime-bookings")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "bookings" },
+        (payload) => {
+          if (payload.new) {
+            onNewBooking(payload.new as Booking);
+          }
+        }
+      )
+      .subscribe();
+    return () => {
+      void supabase().removeChannel(channel);
+    };
+  },
 
   // ── images ──
   async getGallery() {

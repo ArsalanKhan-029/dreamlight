@@ -21,6 +21,13 @@ export default function AdminGate() {
     const prevTitle = document.title;
     document.title = "Admin · Dreamlight";
 
+    // Set Admin Manifest for PWA installation
+    const manifestLink = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    const prevManifest = manifestLink?.getAttribute("href") || "/manifest.webmanifest";
+    if (manifestLink) {
+      manifestLink.setAttribute("href", "/admin-manifest.webmanifest");
+    }
+
     let alive = true;
     api
       .getSession()
@@ -33,6 +40,9 @@ export default function AdminGate() {
       unsub();
       meta!.content = "index, follow";
       document.title = prevTitle;
+      if (manifestLink) {
+        manifestLink.setAttribute("href", prevManifest);
+      }
     };
   }, []);
 
