@@ -56,6 +56,14 @@ export default function Footer() {
                 Privacy Policy
               </Link>
             </li>
+            <li>
+              <button
+                onClick={() => window.dispatchEvent(new CustomEvent("open-install-pwa"))}
+                className="hover:text-gold transition text-left text-gold/90 font-medium"
+              >
+                📲 Install App
+              </button>
+            </li>
           </ul>
         </div>
 

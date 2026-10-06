@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Phone, Sparkles } from "lucide-react";
+import { Download, Phone, Sparkles } from "lucide-react";
 import { useBooking } from "../context/BookingContext";
 import { useContact } from "../context/SettingsContext";
 import { telLink } from "../lib/format";
@@ -20,6 +20,11 @@ export default function Navbar() {
   }, []);
 
   useEffect(() => setMenuOpen(false), [pathname]);
+
+  const triggerInstall = () => {
+    window.dispatchEvent(new CustomEvent("open-install-pwa"));
+    setMenuOpen(false);
+  };
 
   const linkClass =
     "text-xs font-medium uppercase tracking-[0.14em] text-cream/70 transition hover:text-gold";
@@ -56,6 +61,13 @@ export default function Navbar() {
           <Link to="/#contact" className={linkClass}>
             Contact
           </Link>
+          <button
+            onClick={triggerInstall}
+            className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-gold/90 transition hover:text-gold"
+            title="Install Dreamlight as an app"
+          >
+            <Download size={13} /> Install App
+          </button>
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
@@ -103,6 +115,12 @@ export default function Navbar() {
               <a href={telLink(call)} className="btn-outline w-full">
                 <Phone size={14} /> Call to Book
               </a>
+              <button
+                onClick={triggerInstall}
+                className="flex items-center justify-center gap-2 rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-xs font-semibold text-gold transition hover:bg-gold/20"
+              >
+                <Download size={14} /> Install Dreamlight App
+              </button>
             </div>
           </div>
         </div>

@@ -8,6 +8,7 @@ import Footer from "./components/Footer";
 import ContactWidget from "./components/ContactWidget";
 import FloatingVideo from "./components/FloatingVideo";
 import BookingModal from "./components/booking/BookingModal";
+import InstallAppBanner from "./components/InstallAppBanner";
 import Home from "./pages/Home";
 import GalleryPage from "./pages/GalleryPage";
 import { TermsPage, PrivacyPage } from "./pages/LegalPages";
@@ -41,6 +42,7 @@ function PublicLayout() {
       <ContactWidget />
       <FloatingVideo />
       <BookingModal />
+      <InstallAppBanner />
     </>
   );
 }
